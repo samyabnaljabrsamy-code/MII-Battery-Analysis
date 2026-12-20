@@ -11,7 +11,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.mii.batteryanalysis"
+        applicationId = "com.mii.batteryanalysis.independent"
         minSdk = 23
         targetSdk = 35
         versionCode = 1
