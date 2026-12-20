@@ -4,6 +4,7 @@ package com.mii.batteryanalysis
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +19,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mii.batteryanalysis.data.MiiViewModel
+import com.mii.batteryanalysis.data.TestEntity
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val Navy = Color(0xFF102A43)
 private val Blue = Color(0xFF1976D2)
@@ -27,14 +33,18 @@ private val LightBackground = Color(0xFFF3F6FA)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        val miiViewModel =
+            ViewModelProvider(this)[MiiViewModel::class.java]
+
         setContent {
-            MIIApp()
+            MIIApp(miiViewModel)
         }
     }
 }
 
 @Composable
-fun MIIApp() {
+fun MIIApp(viewModel: MiiViewModel) {
     var currentScreen by remember { mutableStateOf("home") }
 
     MaterialTheme(
@@ -49,6 +59,7 @@ fun MIIApp() {
             color = LightBackground
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
+
                 TopBar(
                     title = when (currentScreen) {
                         "new" -> "اختبار جديد"
@@ -61,10 +72,21 @@ fun MIIApp() {
                 )
 
                 when (currentScreen) {
-                    "new" -> NewTestScreen()
-                    "saved" -> EmptySection("لا توجد اختبارات محفوظة حالياً")
-                    "analysis" -> EmptySection("ستظهر هنا أدوات تحليل القراءات والرسوم البيانية")
+                    "new" -> NewTestScreen(
+                        viewModel = viewModel,
+                        onSaved = {
+                            currentScreen = "saved"
+                        }
+                    )
+
+                    "saved" -> SavedTestsScreen(viewModel)
+
+                    "analysis" -> EmptySection(
+                        "ستظهر هنا أدوات تحليل القراءات والرسوم البيانية"
+                    )
+
                     "settings" -> SettingsScreen()
+
                     else -> HomeScreen(
                         onNewTest = { currentScreen = "new" },
                         onSaved = { currentScreen = "saved" },
@@ -93,6 +115,7 @@ fun TopBar(title: String, onBack: () -> Unit) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f)
         )
+
         TextButton(onClick = onBack) {
             Text("الرئيسية", color = Color.White)
         }
@@ -121,30 +144,36 @@ fun HomeScreen(
             fontSize = 54.sp,
             fontWeight = FontWeight.ExtraBold
         )
+
         Text(
             "BATTERY ANALYSIS",
             color = Blue,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold
         )
+
         Spacer(modifier = Modifier.height(8.dp))
+
         Text("Rizq Yahya Fadl", color = Navy, fontSize = 16.sp)
 
         Spacer(modifier = Modifier.height(35.dp))
 
-        HomeButton("＋", "اختبار جديد", "إدخال قراءات البطارية", onNewTest)
+        HomeButton("＋", "اختبار جديد", "إدخال بيانات البطارية", onNewTest)
         HomeButton("▣", "الاختبارات المحفوظة", "عرض الاختبارات السابقة", onSaved)
         HomeButton("▥", "تحليل النتائج", "الأخطاء والرسوم والمقارنة", onAnalysis)
         HomeButton("⚙", "الإعدادات", "أنواع البطاريات ومعاملات B", onSettings)
 
         Spacer(modifier = Modifier.height(30.dp))
+
         Text(
             "Smart Battery Analysis\nfor Better Decisions",
             color = Navy,
             fontSize = 15.sp,
             textAlign = TextAlign.Center
         )
+
         Spacer(modifier = Modifier.height(20.dp))
+
         Text(
             "Developed in Yemen – Independent Research",
             color = Color.Gray,
@@ -166,8 +195,12 @@ fun HomeButton(
             .fillMaxWidth()
             .padding(vertical = 7.dp),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 3.dp
+        ),
         onClick = onClick
     ) {
         Row(
@@ -180,27 +213,38 @@ fun HomeButton(
                 fontSize = 30.sp,
                 modifier = Modifier.padding(end = 16.dp)
             )
+
             Column {
-                Text(title, color = Navy, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text(description, color = Color.Gray, fontSize = 12.sp)
+                Text(
+                    title,
+                    color = Navy,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+
+                Text(
+                    description,
+                    color = Color.Gray,
+                    fontSize = 12.sp
+                )
             }
         }
     }
 }
 
 @Composable
-fun NewTestScreen() {
+fun NewTestScreen(
+    viewModel: MiiViewModel,
+    onSaved: () -> Unit
+) {
     var testName by remember { mutableStateOf("") }
     var batteryName by remember { mutableStateOf("") }
     var batteryNumber by remember { mutableStateOf("") }
     var stageNumber by remember { mutableStateOf("") }
-    var v0 by remember { mutableStateOf("") }
-    var r0 by remember { mutableStateOf("") }
-    var current by remember { mutableStateOf("") }
-    var iref by remember { mutableStateOf("") }
-    var temperature by remember { mutableStateOf("25") }
-    var measuredVoltage by remember { mutableStateOf("") }
     var batteryType by remember { mutableStateOf("LiFePO4") }
+    var expanded by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -208,15 +252,37 @@ fun NewTestScreen() {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text("معلومات الاختبار", color = Navy, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "معلومات الاختبار",
+            color = Navy,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold
+        )
 
-        InputField("اسم الاختبار", testName) { testName = it }
-        InputField("رقم البطارية", batteryNumber) { batteryNumber = it }
-        InputField("اسم البطارية أو الموديل", batteryName) { batteryName = it }
-        InputField("رقم المرحلة", stageNumber) { stageNumber = it }
+        InputField("اسم الاختبار", testName) {
+            testName = it
+            errorMessage = ""
+        }
 
-        Text("نوع البطارية", color = Navy, fontWeight = FontWeight.Bold)
-        var expanded by remember { mutableStateOf(false) }
+        InputField("رقم البطارية", batteryNumber) {
+            batteryNumber = it
+        }
+
+        InputField("اسم البطارية أو الموديل", batteryName) {
+            batteryName = it
+        }
+
+        InputField("رقم المرحلة", stageNumber) {
+            stageNumber = it
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            "نوع البطارية",
+            color = Navy,
+            fontWeight = FontWeight.Bold
+        )
 
         Box {
             OutlinedButton(
@@ -225,15 +291,21 @@ fun NewTestScreen() {
             ) {
                 Text(batteryType)
             }
+
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false }
             ) {
-                listOf("LiFePO4", "Li-ion", "Lead-Acid", "Gel").forEach {
+                listOf(
+                    "LiFePO4",
+                    "Li-ion",
+                    "Lead-Acid",
+                    "Gel"
+                ).forEach { type ->
                     DropdownMenuItem(
-                        text = { Text(it) },
+                        text = { Text(type) },
                         onClick = {
-                            batteryType = it
+                            batteryType = type
                             expanded = false
                         }
                     )
@@ -241,23 +313,133 @@ fun NewTestScreen() {
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
-        Text("بيانات نموذج MII", color = Navy, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-
-        InputField("V0 – الجهد الابتدائي (V)", v0) { v0 = it }
-        InputField("R0 – المقاومة الابتدائية (Ω)", r0) { r0 = it }
-        InputField("I – تيار التشغيل (A) سالب للتفريغ", current) { current = it }
-        InputField("Iref – التيار المرجعي (A)", iref) { iref = it }
-        InputField("درجة الحرارة (°C)", temperature) { temperature = it }
-        InputField("Vmeas – الجهد المقاس (V)", measuredVoltage) { measuredVoltage = it }
-
-        Spacer(modifier = Modifier.height(15.dp))
-        Text(
-            "سيتم إضافة حساب الجهد المتوقع وحفظ القراءات في المرحلة التالية.",
-            color = Blue,
-            fontSize = 14.sp
-        )
         Spacer(modifier = Modifier.height(25.dp))
+
+        if (errorMessage.isNotEmpty()) {
+            Text(
+                errorMessage,
+                color = Color.Red,
+                fontSize = 13.sp
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        Button(
+            onClick = {
+                val stage = stageNumber.toIntOrNull()
+
+                if (testName.isBlank()) {
+                    errorMessage = "يرجى إدخال اسم الاختبار"
+                } else if (stage == null || stage < 0) {
+                    errorMessage = "يرجى إدخال رقم مرحلة صحيح"
+                } else if (isSaving) {
+                    return@Button
+                } else {
+                    isSaving = true
+                    errorMessage = ""
+
+                    val test = TestEntity(
+                        testName = testName.trim(),
+                        testDate = System.currentTimeMillis(),
+                        batteryNumber = batteryNumber.trim(),
+                        batteryName = batteryName.trim(),
+                        batteryType = batteryType,
+                        stageNumber = stage
+                    )
+
+                    viewModel.saveTest(test) {
+                        isSaving = false
+                        onSaved()
+                    }
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            enabled = !isSaving,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Green
+            )
+        ) {
+            Text(
+                if (isSaving) "جارٍ الحفظ..." else "حفظ الاختبار",
+                fontSize = 16.sp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+    }
+}
+
+@Composable
+fun SavedTestsScreen(viewModel: MiiViewModel) {
+    val tests by viewModel.allTests.collectAsState()
+
+    if (tests.isEmpty()) {
+        EmptySection("لا توجد اختبارات محفوظة حالياً")
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            Text(
+                "عدد الاختبارات: ${tests.size}",
+                color = Navy,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            tests.forEach { test ->
+                TestCard(test)
+            }
+        }
+    }
+}
+
+@Composable
+fun TestCard(test: TestEntity) {
+    val date = remember(test.testDate) {
+        SimpleDateFormat(
+            "yyyy-MM-dd",
+            Locale.getDefault()
+        ).format(Date(test.testDate))
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 2.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Text(
+                test.testName,
+                color = Navy,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text("التاريخ: $date")
+            Text("رقم البطارية: ${test.batteryNumber}")
+            Text("اسم البطارية: ${test.batteryName}")
+            Text("النوع: ${test.batteryType}")
+            Text("رقم المرحلة: ${test.stageNumber}")
+        }
     }
 }
 
@@ -268,7 +450,12 @@ fun InputField(
     onValueChange: (String) -> Unit
 ) {
     Column(modifier = Modifier.padding(vertical = 6.dp)) {
-        Text(label, color = Navy, fontSize = 13.sp)
+        Text(
+            label,
+            color = Navy,
+            fontSize = 13.sp
+        )
+
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
@@ -291,10 +478,14 @@ fun SettingsScreen() {
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold
         )
+
         Spacer(modifier = Modifier.height(15.dp))
+
         Text("LiFePO4: 0.50 عند 25°C")
         Text("Li-ion: 0.35 عند 25°C")
+
         Spacer(modifier = Modifier.height(15.dp))
+
         Text(
             "سيتم إضافة إمكانية تعديل المعاملات وإضافة أنواع بطاريات جديدة.",
             color = Color.Gray
