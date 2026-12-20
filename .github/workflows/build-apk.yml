@@ -25,6 +25,9 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Run MII Unit Tests
+        run: gradle testDebugUnitTest
+
       - name: Build debug APK
         run: gradle assembleDebug
 
